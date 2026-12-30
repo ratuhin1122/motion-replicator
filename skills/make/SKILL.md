@@ -11,7 +11,7 @@ A reference video to follow: read `${CLAUDE_PLUGIN_ROOT}/skills/reverse/SKILL.md
 1. Look for the brand's name, colour, logo and screenshots in the folder. Ask only for what blocks you. Never invent numbers, quotes, logos or product screens.
 2. Write `film.json`. Assets must be inside its folder.
 3. `MR sheet film.json`, then Read the picture it names, once. Fix what it lists or what looks wrong.
-4. Show the scene list in one short line each and ask for a go-ahead, unless the user wants no questions. Then `MR render film.json` (about 5 s per second of video; run it in the background if over 60 s of work). `--draft` is a fast half-size version.
+4. Show the scene list in one short line each and ask for a go-ahead, unless the user wants no questions. Then `MR render film.json` (about 5 s per second of video; run it in the background if over 60 s of work). `--draft` is a fast half-size version. `-o out/name.webm` or `.gif` (silent) gives other formats.
 5. Give the path and length it printed. If it printed ERROR, there is no video: fix and rerun.
 
 **Edits:** change only the scenes concerned in `film.json`, look with `MR sheet film.json --only 2`, then render: the other scenes come from cache. "Undo": `MR undo film.json` (or `redo`), then render. It restores film.json only, not your html pages or images.
@@ -26,7 +26,12 @@ If a command is missing or fails to start, run `MR doctor` and tell the user wha
     { "use": "screen", "sec": 4.4, "image": "assets/app.png", "text": "One click", "focus": [0.92, 0.05], "note": "Ready in seconds" },
     { "use": "logo", "sec": 2.6, "text": "nova.app" } ] }
 ```
-size: 16:9, 9:16, 1:1. font: optional. Every scene: `sec`; `look` = background: ink, paper, brand or #rrggbb; `enter`: wipe (default) or cut; `in`: seconds the entrance takes.
+size: 16:9, 9:16, 1:1. font: optional. Optional sound and captions, next to `scenes`:
+- `"music": "assets/song.mp3"` or `{ "file", "from": 12, "volume": 0.8, "beat": true }`. Cuts move to the nearest beat by themselves; `beat` false keeps your timing. Use only a file the user gave; never download music.
+- `"effects": true` adds whooshes, hits and clicks that fit the scenes. Use it unless the user wants silence.
+- `"captions": "subs.srt"` or `{ "file", "style": "words" }`, which highlights word by word. Write the SRT yourself if asked, at most 2 short lines each, in film time.
+
+Every scene: `sec`; `look` = background: ink, paper, brand or #rrggbb; `enter`: wipe (default) or cut; `in`: seconds the entrance takes.
 - **type**: `text`, *stars* highlight. `style`: rise (default), slam (one beat at a time, `"Plan | Track | Ship"`, 0.4 to 0.8 s per beat), rows (text over moving rows, 1 to 3 words).
 - **screen**: `image` a real screenshot. `focus` [x, y] from 0 to 1 is where the camera zooms and the cursor clicks; `zoom` 1.8; `click` false hides the cursor; `note` appears after the zoom.
 - **logo**: `image` optional, else the brand name; `text` is the call to action.

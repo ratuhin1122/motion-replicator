@@ -21,4 +21,4 @@ Borrow the timing, pace and energy of a reference; the words, colours, logo and 
 4. Continue with make steps 3 to 5.
 5. `MR diff <video> <result>` compares the cuts. Fix a missing cut once, then stop.
 
-Never carry over the reference's logo, footage, music or wording. Tell the user it is a close, editable version, not a frame-for-frame copy, and what you simplified. Dissolves and dark-to-dark cuts can be missed by the probe: trust the sheet when they disagree.
+With music, set `music.beat` false so the measured cuts stay. Never carry over the reference's logo, footage, music or wording. Tell the user it is a close, editable version, not a frame-for-frame copy, and what you simplified. Dissolves and dark-to-dark cuts can be missed by the probe: trust the sheet when they disagree.

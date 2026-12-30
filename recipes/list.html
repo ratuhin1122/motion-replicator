@@ -1,23 +1,24 @@
 <!doctype html><meta charset="utf-8"><style>
 #t{position:absolute;display:grid;align-content:center;isolation:isolate}
-#l{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:3.2vmin}
+#l{position:absolute;display:flex;flex-direction:column;justify-content:center}
 .r{display:flex;align-items:center;gap:.6em;line-height:1.15}
-.k{flex:none;width:1.5em;height:1.5em;border-radius:50%;background:var(--hl);color:var(--on-hl);display:grid;place-items:center}.k b{font-size:.8em;line-height:1}.k svg{width:62%}
+.k{flex:none;width:1.4em;height:1.4em;border-radius:50%;background:var(--hl);color:var(--on-hl);display:grid;place-items:center}.k b{font-size:.8em;line-height:1}.k svg{width:62%}
 .x{min-width:0;flex:1}
 </style><body><div id="t"><p></p></div><div id="l"></div><script>
 mr.scene((s, sec) => {
   const wide = innerWidth > innerHeight, T = document.getElementById('t'), L = document.getElementById('l'), n = s.items.length, go = s.in ?? Math.min(.7, sec * .3);
-  const box = (e, l, t, w, h) => Object.assign(e.style, { left: l + 'vw', top: t + 'vh', width: w + 'vw', height: h + 'vh' });
-  if (!s.text) box(L, 14, 8, 78, 84); else if (wide) { box(T, 7, 12, 36, 76); box(L, 49, 8, 45, 84); } else { box(T, 8, 7, 84, 22); box(L, 8, 32, 84, 58); }
+  const gap = n > 4 ? 2 : 3.2, box = (e, l, t, w, h, low = 'var(--safe)') => Object.assign(e.style, { left: l + 'vw', top: t + 'vh', width: w + 'vw', height: `calc(${h}vh - ${low})` });
+  if (!s.text) box(L, 14, 8, 78, 84); else if (wide) { box(T, 7, 12, 36, 76); box(L, 49, 8, 45, 84); } else { box(T, 8, 7, 84, 22, '0px'); box(L, 8, 32, 84, 58); }
   if (s.text) { mr.words(T.firstChild, s.text); mr.fit(T, 15, 4.5); mr.rise(T.firstChild, s.text, .05, go); mr.anim(T, [{ transform: 'none' }, { transform: 'scale(1.04)' }], 0, sec, 'linear'); T.style.transformOrigin = 'left'; }
+  L.style.gap = gap + 'vmin';
   const rows = s.items.map((x, i) => {
     const r = document.createElement('div'); r.className = 'r'; r.innerHTML = `<div class="k">${s.style === 'number' ? '<b></b>' : '<svg viewBox="0 0 20 20"><path d="M3 11l5 5L17 5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'}</div><div class="x"></div>`;
     if (s.style === 'number') r.querySelector('b').textContent = /[\u0980-\u09ff]/.test(x) ? mr.bn(String(i + 1)) : i + 1;
     r.lastChild.textContent = x; L.append(r); return r;
   });
   // Largest size at which every row fits the height and no single word is wider than its row
-  let z = 9; const over = () => rows.reduce((a, r) => a + r.offsetHeight, 0) + 3.2 * Math.min(innerWidth, innerHeight) / 100 * (n - 1) > L.clientHeight || rows.some(r => r.lastChild.scrollWidth > r.lastChild.clientWidth + 1);
-  L.style.fontSize = z + 'vmin'; while (over() && z > 4) L.style.fontSize = (z = Math.max(4, z * .95)) + 'vmin'; if (over()) rows[n - 1].lastChild.dataset.over = 1;
+  let z = 9; const over = () => rows.reduce((a, r) => a + r.offsetHeight, 0) + gap * Math.min(innerWidth, innerHeight) / 100 * (n - 1) > L.clientHeight || rows.some(r => r.lastChild.scrollWidth > r.lastChild.clientWidth + 1);
+  L.style.fontSize = z + 'vmin'; while (over() && z > 3.4) L.style.fontSize = (z = Math.max(3.4, z * .95)) + 'vmin'; if (over()) rows[n - 1].lastChild.dataset.over = 1;
   // One item at a time is bright, then all of them
   const from = s.text ? go * .6 : .1, step = (sec * .8 - from) / n, end = from + step * n, q = Math.min(.3, step * .5);
   rows.forEach((r, i) => {
@@ -25,7 +26,7 @@ mr.scene((s, sec) => {
     mr.anim(r, [{ transform: 'translateX(12vmin)' }, { transform: 'none' }], at, Math.min(go, step * 1.5));
     mr.anim(r, i === n - 1 ? [{ opacity: 0, offset: 0 }, { opacity: 0, offset: o(at) }, { opacity: 1, offset: o(at + q) }, { opacity: 1, offset: 1 }]
       : [{ opacity: 0, offset: 0 }, { opacity: 0, offset: o(at) }, { opacity: 1, offset: o(at + q) }, { opacity: 1, offset: o(at + step) }, { opacity: .45, offset: o(at + step + q) }, { opacity: .45, offset: o(end) }, { opacity: 1, offset: o(end + q) }, { opacity: 1, offset: 1 }], 0, sec, 'linear');
-    mr.anim(r.firstChild, [{ transform: 'scale(0)' }, { transform: 'none' }], at + .08, Math.min(.5, step), 'back');
+    mr.sfx('pop', at + .08); mr.anim(r.firstChild, [{ transform: 'scale(0)' }, { transform: 'none' }], at + .08, Math.min(.5, step), 'back');
   });
 });
 </script>

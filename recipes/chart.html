@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><style>
 #t{position:absolute;left:8vw;width:84vw;top:6vh;height:18vh;display:grid;align-content:center;isolation:isolate}
-#a{position:absolute;left:8vw;width:84vw;bottom:8vh;display:flex;gap:2.4vmin;transform-origin:50% 100%}
+#a{position:absolute;left:8vw;width:84vw;bottom:calc(8vh + var(--safe));display:flex;gap:2.4vmin;transform-origin:50% 100%}
 .c{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;white-space:nowrap}
 .b{background:var(--fg);opacity:.2;border-radius:1.4vmin 1.4vmin .4vmin .4vmin;transform-origin:bottom}.hi .b{background:var(--hl);opacity:1}
 .v{line-height:1.5}.l{line-height:1;padding-top:.7em;font-weight:600;opacity:.75}
@@ -13,7 +13,7 @@ mr.scene((s, sec) => {
   const add = (c, to = A) => { const e = document.createElement('div'); e.className = c; to.append(e); return e; };
   const go = s.in ?? Math.min(.8, sec * .35), d = s.data.map(([l, v]) => ({ l: String(l).replace(/\*/g, ''), star: /\*/.test(l), v, n: mr.num(v).n })), last = d.length - 1;
   if (s.text) { mr.words(T.firstChild, s.text); mr.fit(T, 11, 4.5); mr.rise(T.firstChild, s.text, .05, go); }
-  const top = H * (s.text ? .28 : .1), h = H * .92 - top; A.style.top = top + 'px';
+  const top = H * (s.text ? .28 : .1), h = H * (.92 - mr.safe) - top; A.style.top = top + 'px';
   // Not for line: Chrome draws a scaled SVG slightly differently from run to run
   if (s.style !== 'line') mr.anim(A, [{ transform: 'none' }, { transform: 'scale(1.03)' }], 0, sec, 'linear');
   const max = Math.max(...d.map(x => x.n)) || 1, star = d.some(x => x.star), first = d.findIndex(x => x.n === max);
@@ -25,7 +25,7 @@ mr.scene((s, sec) => {
     mr.fitAll(parts.map(p => p[0]), Math.min(40, h / m * .5, ((h / m - 2.4 * (rows - 1)) / rows - 11.5) / 1.05)); mr.fitAll(parts.map(p => p[2]), d.length > 1 ? 5.5 : 7);
     const gap = Math.min(.35, sec * .3 / d.length);
     parts.forEach(([v, b, l], i) => {
-      const at = .15 + i * gap; mr.count(v, d[i].v, at, Math.min(1.6, sec * .5));
+      const at = .15 + i * gap; mr.sfx('pop', at); mr.count(v, d[i].v, at, Math.min(1.6, sec * .5));
       mr.anim(cols[i], [{ transform: 'translateY(8vmin)', opacity: 0 }, { transform: 'none', opacity: 1 }], at, go);
       mr.anim(b, [{ transform: 'scaleX(0)' }, { transform: 'none' }], at + .15, Math.min(1.6, sec * .5)); mr.anim(l, [{ opacity: 0 }, { opacity: .75 }], at + .2, go);
     });
@@ -53,7 +53,7 @@ mr.scene((s, sec) => {
   mr.fitAll(vals.map(v => v[0]), 8);
   const room = h - foot - vals[0][0].offsetHeight, gap = Math.min(.14, sec * .3 / d.length), len = Math.min(1.1, sec * .4);
   vals.forEach(([v, b], i) => {
-    const px = Math.max(.6 * m, room * d[i].n / max), at = .15 + i * gap; b.style.height = px + 'px';
+    const px = Math.max(.6 * m, room * d[i].n / max), at = .15 + i * gap; mr.sfx('pop', at); b.style.height = px + 'px';
     mr.anim(b, [{ transform: 'scaleY(0)' }, { transform: 'none' }], at, len); mr.anim(v, [{ transform: `translateY(${px}px)`, opacity: 0 }, { opacity: 1, offset: .3 }, { transform: 'none', opacity: 1 }], at, len);
     mr.count(v, d[i].v, at, len); mr.anim(labels[i], [{ opacity: 0 }, { opacity: .75 }], at, .3);
   });

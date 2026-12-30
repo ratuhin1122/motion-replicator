@@ -5,6 +5,8 @@ Any HTML page inside the film's folder. The tool pauses every CSS animation and 
 - Motion must be CSS animations (with `both` as fill mode) or `mr.anim(...)`. No CSS transitions, timers, `requestAnimationFrame`, `Date` or unseeded random.
 - No network. Reference local files with relative paths.
 - Size in vw, vh and vmin, so every format works. Keep text inside the frame; add `data-bleed` to text that leaves it on purpose.
+- Captions, when the film has them, take `var(--safe)` at the bottom (0 otherwise): keep text above it.
+- `mr.sfx('pop', seconds)` adds a sound: whoosh, hit, pop, click or ding.
 - Colours are ready as `var(--bg) --fg --hl --on-hl --brand --on-brand --ink --paper`. The font is set.
 
 ```html

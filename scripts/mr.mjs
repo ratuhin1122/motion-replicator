@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { cpus, tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { RATE, effectsTrack, findBeats } from './sound.mjs';
 
 const RECIPES = join(dirname(fileURLToPath(import.meta.url)), '..', 'recipes');
 const SIZES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] };
@@ -44,6 +45,18 @@ const SCENE = {
   list: { need: ['items'], may: ['text', 'style', 'in'] },
   html: { need: ['file'], may: ['text', 'image', 'data'] },
 };
+// SRT text -> [start, end, text]; formatting tags are dropped
+function srt(text) {
+  const cues = [];
+  for (const m of text.replace(/\r/g, '').matchAll(/(\d+):(\d\d):(\d\d)[,.](\d{3})\s*-->\s*(\d+):(\d\d):(\d\d)[,.](\d{3})[^\n]*\n([\s\S]*?)(?=\n\s*\n|\n*$(?![\s\S]))/g)) {
+    const [h, i, s, ms, H, I, S, MS] = m.slice(1, 9).map(Number), a = h * 3600 + i * 60 + s + ms / 1000, b = H * 3600 + I * 60 + S + MS / 1000, t = m[9].replace(/<[^>]*>|\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim();
+    if (b <= a) fail(`cue at ${a} s ends before it starts`);
+    if (t) cues.push([a, b, t]);
+  }
+  if (!cues.length) fail('no cues found, use the SRT format');
+  cues.sort((a, b) => a[0] - b[0]).forEach((c, i) => { if (cues[i + 1] && c[1] > cues[i + 1][0]) c[1] = cues[i + 1][0]; });
+  return cues;
+}
 function load(path) {
   const file = resolve(path ?? 'film.json');
   if (!existsSync(file)) fail(`not found: ${file}`);
@@ -59,7 +72,7 @@ function load(path) {
   };
   const only = (o, keys, where) => Object.keys(o).filter(k => !keys.includes(k)).forEach(k => bad.push(`${where}: unknown field "${k}" (allowed: ${keys.join(', ')})`));
   const num = (v, a, b, where) => (typeof v === 'number' && v >= a && v <= b) || bad.push(`${where}: must be a number from ${a} to ${b}`);
-  only(film, ['size', 'fps', 'brand', 'scenes'], 'film');
+  only(film, ['size', 'fps', 'brand', 'music', 'effects', 'captions', 'scenes'], 'film');
   film.size ??= '16:9'; film.fps ??= 30;
   if (!SIZES[film.size]) bad.push(`size: use ${Object.keys(SIZES).join(', ')}`);
   if (!Number.isInteger(film.fps)) bad.push('fps: must be a whole number'); else num(film.fps, 12, 60, 'fps');
@@ -67,6 +80,17 @@ function load(path) {
   if (typeof b.name !== 'string' || !b.name.trim()) bad.push('brand.name: required');
   if (!/^#[0-9a-f]{6}$/i.test(b.color ?? '')) bad.push('brand.color: use #rrggbb');
   if (b.font) b.font = asset(b.font, 'brand.font');
+  if (film.effects != null && typeof film.effects !== 'boolean') bad.push('effects: true or false');
+  if (film.music != null) {
+    const m = film.music = typeof film.music === 'object' ? film.music : { file: film.music };
+    only(m, ['file', 'from', 'volume', 'beat'], 'music'); m.file = asset(m.file, 'music.file');
+    num(m.from ??= 0, 0, 3600, 'music.from'); num(m.volume ??= .8, 0, 1, 'music.volume'); if (typeof (m.beat ??= true) !== 'boolean') bad.push('music.beat: true or false');
+  }
+  if (film.captions != null) {
+    const c = film.captions = typeof film.captions === 'object' ? film.captions : { file: film.captions };
+    only(c, ['file', 'style'], 'captions'); c.file = asset(c.file, 'captions.file'); if (!['plain', 'words'].includes(c.style ??= 'plain')) bad.push('captions.style: plain or words');
+    if (c.file) try { c.cues = srt(readFileSync(c.file, 'utf8')); } catch (e) { bad.push(`captions: ${e.message}`); }
+  }
   if (!Array.isArray(film.scenes) || !film.scenes.length) bad.push('scenes: need at least one');
   else film.scenes.forEach((s, i) => {
     const at = `scene ${i + 1}`, spec = SCENE[s?.use];
@@ -116,6 +140,32 @@ function step(path, by) {
 }
 
 const fonts = Object.fromEntries(['bengali', 'latin'].map(k => [k, 'data:font/woff2;base64,' + readFileSync(join(RECIPES, `font-${k}.woff2`)).toString('base64')]));
+// Music is measured once, then every cut moves to the nearest beat. The film's total length stays.
+async function onBeat(job) {
+  const { film, work } = job, m = film.music; if (!m) return job;
+  const { out } = await run('ffprobe', ['-v', 'error', ...LOCAL, '-select_streams', 'a:0', '-show_entries', 'stream=codec_type:format=duration', '-of', 'json', m.file]), j = JSON.parse(out);
+  if (!j.streams?.length) fail(`music: no sound in ${basename(m.file)}`);
+  const total = film.scenes.reduce((a, s) => a + s.sec, 0); m.sec = +j.format.duration;
+  if (!(m.from < m.sec - .5)) fail(`music.from: the file is only ${m.sec.toFixed(1)} s long`);
+  job.note = m.sec - m.from < total - .05 ? '\nmusic is shorter than the film, so it repeats' : '';
+  if (!m.beat) return job;
+  const st = statSync(m.file), id = [m.file, st.size, st.mtimeMs, m.from, Math.ceil(total)].join('|'), memo = join(work, 'beats.json'); let b;
+  try { b = JSON.parse(readFileSync(memo, 'utf8')); } catch {}
+  if (b?.id !== id) {
+    const pcm = (await run('ffmpeg', ['-v', 'error', ...LOCAL, '-ss', m.from, '-t', Math.ceil(total) + 8, '-i', m.file, '-map', '0:a:0', '-ac', '1', '-ar', RATE, '-f', 'f32le', '-'])).out;
+    b = { id, ...findBeats(new Float32Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + (pcm.length & ~3)))) }; writeFileSync(memo, JSON.stringify(b));
+  }
+  if (!b.beats) { job.note += '\nno clear beat in the music, cuts left as written'; return job; }
+  const loop = m.sec - m.from, beats = []; for (let o = 0; o < total; o += loop) beats.push(...b.beats.filter(x => x < loop).map(x => x + o));
+  const step = 60 / b.bpm, cuts = [0]; let t = 0;
+  film.scenes.slice(0, -1).forEach(s => { t += s.sec; const ok = beats.filter(x => x - cuts.at(-1) >= .3 && x < total - .3), near = ok.reduce((a, x) => Math.abs(x - t) < Math.abs(a - t) ? x : a, Infinity); cuts.push(Math.abs(near - t) <= step * .75 ? near : Math.max(t, cuts.at(-1) + .3)); });
+  cuts.push(total);
+  if (cuts.some((c, i) => i && c - cuts[i - 1] < .29)) { job.note += '\nscenes are too short to follow the beat, cuts left as written'; return job; }
+  film.scenes.forEach((s, i) => { s.sec = cuts[i + 1] - cuts[i]; s.beat = beats.some(x => Math.abs(x - cuts[i]) < .03) ? step : undefined; });
+  job.note += `\nmusic: ${b.bpm} bpm, cuts moved to the beat at ${cuts.slice(1, -1).map(c => c.toFixed(2)).join(', ') || 'none'} s`;
+  return job;
+}
+
 const base = readFileSync(join(RECIPES, 'base.js'), 'utf8');
 // What each scene page receives. Frame numbers come from the running total, so rounding never drifts.
 function plan({ film }) {
@@ -123,14 +173,15 @@ function plan({ film }) {
   const wipe = i => i > 0 && i < scenes.length && (scenes[i].enter ?? 'wipe') === 'wipe'
     ? [scenes[i - 1], scenes[i]].some(s => s.look === 'brand' || s.use === 'logo') ? '#0f0d0d' : brand.color : null;
   return scenes.map((s, i) => {
-    const from = Math.round(t * fps); t += s.sec; const frames = Math.round(t * fps) - from;
+    const from = Math.round(t * fps); t += s.sec; const frames = Math.round(t * fps) - from, start = from / fps, end = start + frames / fps;
     const page = s.use === 'html' ? s.file : join(RECIPES, `${s.use}.html`), files = [s.image, brand.font].filter(Boolean);
-    const data = { brand: { ...brand, ...(brand.font && { font: url(brand.font) }) }, scene: { ...s, ...(s.image && { image: url(s.image) }), file: undefined }, sec: frames / fps, wipeIn: wipe(i), wipeOut: wipe(i + 1) };
+    const data = { brand: { ...brand, ...(brand.font && { font: url(brand.font) }) }, scene: { ...s, beat: undefined, ...(s.image && { image: url(s.image) }), file: undefined }, sec: frames / fps, wipeIn: wipe(i), wipeOut: wipe(i + 1), beat: s.beat,
+      captions: film.captions?.cues.filter(c => c[0] < end && c[1] > start).map(([a, b, x]) => [a - start, b - start, x]), captionStyle: film.captions?.style };
     // A custom page may use any neighbouring file, so its whole folder counts towards the cache key
     if (s.use === 'html') for (const f of readdirSync(dirname(page), { withFileTypes: true })) if (f.isFile()) files.push(join(dirname(page), f.name));
     const key = createHash('sha256').update(JSON.stringify([data, frames, fps, film.size, base]) + readFileSync(page, 'utf8'));
     for (const f of files) { const st = statSync(f); key.update(f + st.size + st.mtimeMs); }
-    return { i, page, frames, data, key: key.digest('hex').slice(0, 20) };
+    return { i, page, start, frames, data, key: key.digest('hex').slice(0, 20) };
   });
 }
 
@@ -188,6 +239,7 @@ async function browser() {
 const pool = async (list, n, f) => { const q = [...list]; await Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) await f(q.shift()); })); };
 
 // ---------- commands ----------
+const late = ({ film }) => { const end = film.scenes.reduce((a, s) => a + s.sec, 0), n = film.captions?.cues.filter(c => c[1] > end + .1).length; return n ? `\n${n} captions run past the end of the film (${end.toFixed(1)} s)` : ''; };
 async function inspect(chrome, job, scenes, size) {
   const issues = [];
   await pool(scenes, 2, async sc => {
@@ -211,11 +263,11 @@ const cmd = {
   },
 
   async check(path) {
-    const job = load(path), scenes = plan(job), chrome = await browser();
+    const job = await onBeat(load(path)), scenes = plan(job), chrome = await browser();
     try {
       const bad = await inspect(chrome, job, scenes, SIZES[job.film.size]);
       if (bad.length) fail(bad.slice(0, 12).join('\n'));
-      console.log(`ok: ${scenes.length} scenes, ${(scenes.reduce((a, s) => a + s.frames, 0) / job.film.fps).toFixed(1)} s, ${job.film.size}`);
+      console.log(`ok: ${scenes.length} scenes, ${(scenes.reduce((a, s) => a + s.frames, 0) / job.film.fps).toFixed(1)} s, ${job.film.size}${job.note ?? ''}${late(job)}`);
     } finally { await chrome.close(); }
   },
 
@@ -223,7 +275,7 @@ const cmd = {
   redo: path => step(path, 1),
 
   async sheet(path, o) {
-    const job = load(path), all = plan(job), only = o.only?.split(',').map(Number), scenes = only ? all.filter(s => only.includes(s.i + 1)) : all;
+    const job = await onBeat(load(path)), all = plan(job), only = o.only?.split(',').map(Number), scenes = only ? all.filter(s => only.includes(s.i + 1)) : all;
     if (only && (!scenes.length || scenes.length !== new Set(only).size)) fail(`--only: use scene numbers from 1 to ${all.length}, like 2 or 2,3`);
     const at = only ? [.1, .3, .55, .85] : [.3, .75], size = SIZES[job.film.size], shots = [], chrome = await browser();
     try {
@@ -231,16 +283,18 @@ const cmd = {
       await pool(scenes, 2, async sc => { const p = await chrome.scene(sc, size, .25); const f = shots[scenes.indexOf(sc)] = []; for (const k of at) f.push(await p.at(sc.data.sec * k)); await p.close(); });
       mkdirSync(job.work, { recursive: true }); const out = join(job.work, 'sheet.jpg'), wide = size[0] > size[1];
       await tile(shots.flat(), out, wide ? 4 : 8, wide ? 320 : 180);
-      console.log(`sheet: ${out}\norder: left to right, ${at.length} frames per scene (${at.map(k => Math.round(k * 100) + '%').join(', ')})${bad.length ? `\nFIX before render:\n${bad.slice(0, 10).join('\n')}` : ''}`);
+      console.log(`sheet: ${out}\norder: left to right, ${at.length} frames per scene (${at.map(k => Math.round(k * 100) + '%').join(', ')})${job.note ?? ''}${late(job)}${bad.length ? `\nFIX before render:\n${bad.slice(0, 10).join('\n')}` : ''}`);
       if (bad.length) process.exitCode = 1;
     } finally { await chrome.close(); }
   },
 
   async render(path, o) {
-    const t0 = performance.now(), job = load(path), { film, work, root } = job, scenes = plan(job), size = SIZES[film.size], scale = o.draft ? .5 : 1;
+    const t0 = performance.now(), job = await onBeat(load(path)), { film, work, root } = job, scenes = plan(job), size = SIZES[film.size], scale = o.draft ? .5 : 1;
+    const out = resolve(o.o ?? join(root, 'out', `${basename(job.file, '.json')}${o.draft ? '-draft' : ''}.mp4`)), kind = extname(out).toLowerCase();
+    if (!['.mp4', '.webm', '.gif'].includes(kind)) fail('output must end in .mp4, .webm or .gif'); mkdirSync(dirname(out), { recursive: true });
     const cache = join(work, 'cache'); mkdirSync(cache, { recursive: true });
     const seg = sc => join(cache, `${sc.key}-${o.draft ? 'd' : 'f'}.mp4`);
-    const todo = scenes.filter(s => o.fresh || !existsSync(seg(s))).sort((a, b) => b.frames - a.frames);
+    const sfx = sc => join(cache, `${sc.key}.json`), todo = scenes.filter(s => o.fresh || !existsSync(seg(s)) || !existsSync(sfx(s))).sort((a, b) => b.frames - a.frames);
     if (todo.length) {
       const chrome = await browser();
       try {
@@ -253,26 +307,40 @@ const cmd = {
               input: async s => { try { for (let f = 0; f < sc.frames; f++) if (!s.write(await p.at(f / film.fps))) await new Promise(r => { const go = () => { s.off('drain', go); s.off('close', go); r(); }; s.on('drain', go); s.on('close', go); }); } catch (e) { err = e; } s.end(); },
             }).catch(e => { throw err ?? e; });
             if (err) throw err;
+            writeFileSync(sfx(sc), JSON.stringify(await p.js('mr.sounds')));
             renameSync(part, seg(sc));
           } finally { rmSync(part, { force: true }); await p.close().catch(() => {}); }
         });
       } finally { await chrome.close(); }
     }
-    const out = resolve(o.o ?? join(root, 'out', `${basename(job.file, '.json')}${o.draft ? '-draft' : ''}.mp4`)); if (extname(out).toLowerCase() !== '.mp4') fail('output must end in .mp4');
-    mkdirSync(dirname(out), { recursive: true });
     const now = new Date(); scenes.forEach(s => utimesSync(seg(s), now, now));
-    const list = join(cache, `list-${process.pid}.txt`); writeFileSync(list, scenes.map(s => `file '${basename(seg(s))}'`).join('\n'));
-    try { await run('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', out]); } finally { rmSync(list, { force: true }); }
+    const want = scenes.reduce((a, s) => a + s.frames, 0), sec = want / film.fps, list = join(cache, `list-${process.pid}.txt`), wav = join(cache, `fx-${process.pid}.wav`);
+    writeFileSync(list, scenes.map(s => `file '${basename(seg(s))}'`).join('\n'));
+    // Sound: the music at one loudness, the effects on top, never clipping
+    const events = film.effects ? scenes.flatMap(s => JSON.parse(readFileSync(sfx(s), 'utf8')).map(([n, t]) => [n, s.start + t])).filter(e => e[1] < sec) : [], m = film.music, sound = kind !== '.gif' && !!(m || events.length);
+    const ins = [], mix = []; let k = 1;
+    if (sound && m) { ins.push(...LOCAL, '-i', m.file); mix.push(`[${k++}:a:0]atrim=start=${m.from},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo${m.sec - m.from < sec ? `,aloop=loop=-1:size=${Math.floor((m.sec - m.from) * 48000)}` : ''},atrim=end=${sec},loudnorm=I=-16:TP=-1.5,aresample=48000,volume=${m.volume},afade=t=out:st=${Math.max(0, sec - 1.2)}:d=1.2[a${k}]`); }
+    if (sound && events.length) { writeFileSync(wav, effectsTrack(events, sec)); ins.push('-i', wav); mix.push(`[${k++}:a]aformat=channel_layouts=stereo,volume=0.8[a${k}]`); }
+    if (sound) mix.push(`${mix.map((_, i) => `[a${i + 2}]`).join('')}amix=inputs=${mix.length}:normalize=0,alimiter=limit=0.9:level=false,apad,atrim=end=${sec}[a]`);
+    const video = {
+      '.mp4': ['-c:v', 'copy', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k'],
+      '.webm': ['-c:v', 'libvpx-vp9', '-crf', o.draft ? '40' : '31', '-b:v', '0', '-row-mt', '1', '-cpu-used', o.draft ? '8' : '4', '-deadline', 'good', '-c:a', 'libopus', '-b:a', '128k'],
+      '.gif': ['-vf', `fps=15,scale=${size[0] >= size[1] ? '640:-2' : '-2:640'}:flags=lanczos,split[x][y];[x]palettegen=max_colors=128[p];[y][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`],
+    }[kind];
+    try { await run('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, ...ins, ...(sound ? ['-filter_complex', mix.join(';'), '-map', '0:v', '-map', '[a]'] : ['-an']), ...video, out]); } finally { rmSync(list, { force: true }); rmSync(wav, { force: true }); }
     // Keep the cache small: newest 60 scenes
-    readdirSync(cache).map(f => join(cache, f)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs).slice(60).forEach(f => rmSync(f, { force: true }));
+    const names = readdirSync(cache), old = names.filter(f => f.endsWith('.mp4')).sort((a, b) => statSync(join(cache, b)).mtimeMs - statSync(join(cache, a)).mtimeMs), live = new Set(old.splice(0, 60).map(f => f.slice(0, 20)));
+    [...old, ...names.filter(f => f.endsWith('.json') && !live.has(f.slice(0, 20)))].forEach(f => rmSync(join(cache, f), { force: true }));
     // Trust the finished file, not the exit codes
-    const want = scenes.reduce((a, s) => a + s.frames, 0), got = await info(out), bad = [];
-    if (got.frames !== want) bad.push(`frames ${got.frames}, expected ${want}`);
-    if (got.w !== size[0] * scale || got.h !== size[1] * scale) bad.push(`size ${got.w}x${got.h}`);
-    const { err } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', out, '-vf', 'scale=480:-2,blackdetect=d=0.3:pix_th=0.02,freezedetect=n=0.0003:d=2', '-f', 'null', '-']);
+    const got = await info(out), bad = [], mb = statSync(out).size / 1e6;
+    if (kind === '.gif' ? Math.abs(got.sec - sec) > .15 : got.frames !== want) bad.push(kind === '.gif' ? `${got.sec} s, expected ${sec} s` : `frames ${got.frames}, expected ${want}`);
+    if (kind !== '.gif' && (got.w !== size[0] * scale || got.h !== size[1] * scale)) bad.push(`size ${got.w}x${got.h}`);
+    const { err } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', out, '-vf', 'scale=480:-2,blackdetect=d=0.3:pix_th=0.02,freezedetect=n=0.0003:d=2', ...(sound ? ['-af', 'volumedetect'] : []), '-f', 'null', '-']);
     const warn = [...err.matchAll(/black_start:([\d.]+)/g)].map(m => `black from ${m[1]} s`).concat([...err.matchAll(/freeze_start: ([\d.]+)/g)].map(m => `no motion from ${m[1]} s`));
+    if (sound) { const peak = err.match(/max_volume: (-?[\d.]+)/); if (!peak) bad.push('no sound in it'); else if (+peak[1] < -45) warn.push('almost silent'); }
+    if (kind === '.gif' && mb > 10) warn.push('GIF over 10 MB, many sites refuse that: use MP4 or WebM');
     if (bad.length) fail(`file is wrong: ${bad.join('; ')}`);
-    console.log(`video: ${out}\n${got.w}x${got.h}, ${want} frames, ${(want / film.fps).toFixed(2)} s, ${(statSync(out).size / 1e6).toFixed(1)} MB\nrendered ${todo.length} of ${scenes.length} scenes in ${((performance.now() - t0) / 1000).toFixed(0)} s${warn.length ? `\nlook at: ${warn.slice(0, 5).join('; ')}` : ''}`);
+    console.log(`video: ${out}\n${got.w}x${got.h}, ${got.frames} frames, ${sec.toFixed(2)} s, ${mb.toFixed(1)} MB, ${sound ? `sound: ${[m && 'music', events.length && `${events.length} effects`].filter(Boolean).join(' + ')}` : 'silent'}\nrendered ${todo.length} of ${scenes.length} scenes in ${((performance.now() - t0) / 1000).toFixed(0)} s${job.note ?? ''}${late(job)}${warn.length ? `\nlook at: ${warn.slice(0, 5).join('; ')}` : ''}`);
   },
 
   async probe(path) {
@@ -336,7 +404,7 @@ const HELP = `mr doctor                       is this computer ready
 mr check  [film.json]           find problems without rendering
 mr sheet  [film.json] [--only 2,3]   picture of every scene, or of some
 mr undo   [film.json]           back to the version before; mr redo goes forward
-mr render [film.json] [--draft] [--fresh] [-o out.mp4]
+mr render [film.json] [--draft] [--fresh] [-o out.mp4|.webm|.gif]
 mr probe  <video>               shots, timing, colours of a reference
 mr diff   <reference> <video>   compare the cuts`;
 const [name, ...rest] = process.argv.slice(2), args = [], opt = {};

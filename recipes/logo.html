@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><style>
 #o{position:absolute;left:50%;top:50%;width:240vmax;height:240vmax;margin:-120vmax;border-radius:50%;background:var(--hl)}
-#g{position:absolute;inset:8vh 6vw;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.5vmin;color:var(--on-hl);text-align:center}
+#g{position:absolute;inset:8vh 6vw calc(8vh + var(--safe));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.5vmin;color:var(--on-hl);text-align:center}
 #im{max-width:46vmin;max-height:30vmin;object-fit:contain}
 #n{width:88vw;max-height:40vh;line-height:1.15}
 #c{padding:.5em 1.1em .55em;border-radius:9em;background:var(--on-hl);color:var(--hl);font-size:6vmin;font-weight:700;max-width:86vw}
@@ -9,6 +9,7 @@ mr.scene((s, sec) => {
   const g = document.getElementById('g'), add = (t, id) => { const e = document.createElement(t); e.id = id; g.append(e); return e; };
   const go = s.in ?? Math.min(.8, sec * .35), at = go * .45;
   mr.anim(document.getElementById('o'), [{ transform: 'scale(0)' }, { transform: 'scale(1)' }], 0, go * 1.5, 'inout');
+  mr.sfx('ding', at + .15);
   if (s.image) { const i = add('img', 'im'); i.src = s.image; mr.anim(i, [{ transform: 'scale(0) rotate(-25deg)' }, { transform: 'none' }], at, go, 'back'); }
   if (!s.image || s.name) { const n = add('p', 'n'); mr.words(n, window.film.brand.name); mr.fit(n, s.image ? 15 : 27, 4.5, innerHeight * .4); mr.rise(n, window.film.brand.name, at + .1, go); }
   if (s.text) { const c = add('p', 'c'); c.textContent = s.text; mr.anim(c, [{ transform: 'scale(0)' }, { transform: 'none' }], at + go * .6, go * .8, 'back'); }

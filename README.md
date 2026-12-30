@@ -20,6 +20,8 @@ claude plugin install motion@motion-replicator
 - *"Make a 15 second launch video for Nova. Use app.png, orange, end with 'Start today'."*
 - `/motion:reverse reference.mp4 same rhythm, for Nova`
 - *"Make the first scene faster."* Only the changed scenes render again.
+- *"Put song.mp3 under it, cut on the beat, and add captions."*
+- *"Also give me a GIF."*
 - *"Undo that."* Goes back up to 50 versions of the film, and forward again.
 
 Results land in `out/`. Working files are in `.motion/`, which you can delete at any time.
@@ -28,11 +30,13 @@ Results land in `out/`. Working files are in `.motion/`, which you can delete at
 | | |
 |---|---|
 | Scenes | Kinetic type (rise, slam, rows), screenshot zoom with cursor, charts (bars, line, big numbers counting up), feature lists, logo ending, your own HTML page |
-| Formats | 16:9, 9:16, 1:1, as MP4 |
+| Formats | 16:9, 9:16, 1:1, as MP4, WebM or GIF (GIF is 640 px, 15 fps, silent) |
+| Sound | Your own music file, with cuts moved to its beat; whooshes, hits, pops and clicks computed on your computer |
+| Captions | From an SRT file, plain or highlighted word by word (word times are estimated from length) |
 | Reference | Cuts, shot lengths, when motion settles, main colours; first 120 s |
-| Checks | Text that does not fit or leaves the frame, missing files, script errors, frame count, size, long black or still stretches |
+| Checks | Text that does not fit or leaves the frame, missing files, script errors, frame count, size, long black or still stretches, captions over text, missing sound |
 
-Not yet: sound, captions, GIF and WebM, 3D. Undo covers the film's text, timing and scenes, not your images or custom pages, and its history lives in `.motion/`. The bundled font covers Bangla and basic Latin; for other scripts set `brand.font`.
+Not yet: voice-over, writing captions from speech, 3D. No music is included: use a file you have the right to use. Beat finding is tested on made-up drum tracks; music without a steady beat may be cut off the beat, and `"beat": false` turns it off. Undo covers the film's text, timing and scenes, not your images or custom pages, and its history lives in `.motion/`. The bundled font covers Bangla and basic Latin; for other scripts set `brand.font`.
 Reference analysis can miss dissolves and cuts between two dark shots, and the result is a close version, never a frame-for-frame copy. Use references you have the right to use.
 
 Custom HTML scenes run their own scripts in a headless browser with network lookups turned off. Only render pages you trust.
@@ -55,7 +59,7 @@ Claude writes one small file, `film.json`, that says what each scene shows and f
 | Claude usage, at API prices | $0.36 | $1.70 | $0.71 |
 | Tokens Claude wrote | 3,990 | 24,505 | 15,829 |
 
-The Motion Replicator run is version 0.1.0, before charts, lists and the custom scene. Version 0.2.0 has not been measured and will use more tokens when it writes a custom scene.
+The Motion Replicator run is version 0.1.0, before charts, lists and the custom scene. Later versions have not been measured and use more tokens when they write a custom scene.
 
 **Read this as one example, not a benchmark.** One request, one run each, on one laptop (Core i5-8350U, 8 GB RAM) with Claude Opus 5.6. HyperFrames' time includes the one-time download of its own browser. Results change from run to run.
 
@@ -77,7 +81,7 @@ HyperFrames did more with the app itself. Motion Replicator got to a clean, on-b
 
 **What the numbers leave out:** we did not score quality. Motion Replicator fills in ready-made scenes, which is why it is quick, and its videos look more alike. In this run the other two built scenes around the app itself, such as close-ups of its figures counting up.
 
-**Choose HyperFrames** for voice, captions, music, 3D, a visual editor, cloud rendering or custom scenes. **Choose this** for a short type, screenshot and logo video made quickly on your own computer, or to borrow the rhythm of a reference without an account; HyperFrames lists its own reverse feature as part of its paid Pro plan.
+**Choose HyperFrames** for voice, 3D, a larger choice of scenes, a visual editor or cloud rendering. **Choose this** for a short type, screenshot, chart and logo video made quickly on your own computer, or to borrow the rhythm of a reference without an account; HyperFrames lists its own reverse feature as part of its paid Pro plan.
 
 HyperFrames is a project of HeyGen. This plugin is not connected with or endorsed by either, and contains none of its code.
 

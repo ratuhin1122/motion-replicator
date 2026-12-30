@@ -7,13 +7,13 @@ body{perspective:220vmin}
 #win img{display:block;width:100%}
 #ring{position:absolute;width:16vmin;height:16vmin;margin:-8vmin;border-radius:50%;border:.7vmin solid var(--brand)}
 #cur{position:absolute;width:6vmin;filter:drop-shadow(0 .6vmin .8vmin #0006)}
-#n{position:absolute;left:50%;bottom:7vh;width:max-content;max-width:84vw;translate:-50%;padding:.55em 1em;border-radius:9em;background:var(--ink);color:#fff;font-size:5vmin;font-weight:600;text-align:center}
+#n{position:absolute;left:50%;bottom:calc(7vh + var(--safe));width:max-content;max-width:84vw;translate:-50%;padding:.55em 1em;border-radius:9em;background:var(--ink);color:#fff;font-size:5vmin;font-weight:600;text-align:center}
 </style><body><div id="t"><p></p></div><div id="cam"><div id="win"><div id="bar"><i></i><i></i><i></i></div><img id="im"></div></div><script>
 mr.scene(async (s, sec) => {
   const $ = i => document.getElementById(i), W = innerWidth, H = innerHeight, m = Math.min(W, H) / 100, im = $('im');
   im.src = s.image; await im.decode().catch(() => {});
   const ar = (im.naturalHeight || 9) / (im.naturalWidth || 16), bar = 4.4 * m, wide = W > H;
-  const top = s.text ? H * .24 : H * .08, maxH = H * .94 - top, maxW = W * (wide ? .78 : .9);
+  const top = s.text ? H * .24 : H * .08, maxH = H * (.94 - mr.safe) - top, maxW = W * (wide ? .78 : .9);
   const w = Math.min(maxW, (maxH - bar) / ar), h = w * ar + bar, x = (W - w) / 2, y = wide ? top : top + (maxH - h) * .35;
   Object.assign($('win').style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
   const go = s.in ?? Math.min(.9, sec * .3), at = Math.max(go * .7, sec * .3), dz = Math.min(.9, sec * .22);
@@ -32,11 +32,11 @@ mr.scene(async (s, sec) => {
   if (s.text) mr.anim($('t'), [{ opacity: 1 }, { opacity: 0 }], at, dz * .5, 'linear');
   if (s.click !== false) {
     $('cam').insertAdjacentHTML('beforeend', '<div id="ring"></div><svg id="cur" viewBox="0 0 20 26"><path d="M1 1v19l5-4.4 3.4 8.4 4-1.7L10 14.2h7z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>');
-    const hit = at + dz * 1.05, c = $('cur'), r = $('ring'); r.style.left = c.style.left = fx + 'px'; r.style.top = c.style.top = fy + 'px'; c.style.transformOrigin = '0 0';
+    const hit = at + dz * 1.05, c = $('cur'); mr.sfx('click', hit); const r = $('ring'); r.style.left = c.style.left = fx + 'px'; r.style.top = c.style.top = fy + 'px'; c.style.transformOrigin = '0 0';
     mr.anim(c, [{ translate: `${-w * .3}px ${h * .42}px`, opacity: 0 }, { opacity: 1, offset: .2 }, { translate: '0 0', opacity: 1 }], at - .1, dz * 1.05, 'inout');
     c.animate([{ scale: `${1 / z}` }, { scale: `${.78 / z}` }, { scale: `${1 / z}` }], { delay: hit * 1000, duration: 240, fill: 'both' });
     mr.anim(r, [{ transform: 'scale(0)', opacity: 1 }, { transform: `scale(${1.5 / z})`, opacity: 0 }], hit + .08, .6);
   }
-  if (s.note) { const n = document.createElement('p'); n.id = 'n'; n.textContent = s.note; document.body.append(n); mr.anim(n, [{ transform: 'translateY(20vh)' }, { transform: 'none' }], at + dz, .6, 'back'); }
+  if (s.note) { const n = document.createElement('p'); n.id = 'n'; n.textContent = s.note; document.body.append(n); mr.sfx('pop', at + dz + .1); mr.anim(n, [{ transform: `translateY(${20 + mr.safe * 100}vh)` }, { transform: 'none' }], at + dz, .6, 'back'); }
 });
 </script>

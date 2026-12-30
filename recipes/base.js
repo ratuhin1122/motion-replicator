@@ -8,7 +8,9 @@
   const look = F.scene.look || 'paper';
   const bg = { brand: B.color, ink: INK, paper: PAPER }[look] || look;
   const hl = look === 'brand' ? on(B.color) : B.color;
-  const vars = { brand: B.color, 'on-brand': on(B.color), ink: INK, paper: PAPER, bg, fg: on(bg), hl, 'on-hl': on(hl) };
+  // Share of the height that captions need at the bottom; recipes keep their text above it
+  const safe = !F.captions?.length ? 0 : innerHeight > innerWidth ? .24 : .17, sounds = [];
+  const vars = { safe: safe * 100 + 'vh', brand: B.color, 'on-brand': on(B.color), ink: INK, paper: PAPER, bg, fg: on(bg), hl, 'on-hl': on(hl) };
   const css = `:root{${Object.entries(vars).map(([k, v]) => `--${k}:${v}`).join(';')}}
 @font-face{font-family:MR;font-weight:400 800;src:url(${F.fonts.bengali});unicode-range:U+0951-0952,U+0964-0965,U+0980-09FE,U+200C-200D,U+20B9,U+25CC}
 @font-face{font-family:MR;font-weight:400 800;src:url(${F.fonts.latin})}
@@ -18,6 +20,7 @@ html,body{width:100vw;height:100vh;overflow:hidden}
 body{background:var(--bg);color:var(--fg);font:800 5vmin/1.1 ${B.font ? 'Brand,' : ''}MR,sans-serif}
 .w{display:inline-block;overflow:hidden;padding:.16em .06em;margin:-.16em -.06em;vertical-align:top}.w>span{display:inline-block;position:relative}
 .em>span{color:var(--on-hl);padding:0 .14em}.em i{position:absolute;inset:.02em 0;background:var(--hl);z-index:-1;border-radius:.08em;transform-origin:left}
+.mr-cap{position:fixed;left:50%;bottom:${innerHeight > innerWidth ? 13 : 5}vh;translate:-50%;z-index:100;width:max-content;max-width:86vw;padding:.3em .7em .34em;border-radius:.5em;background:#0f0d0de6;color:#fff;font-size:${innerHeight > innerWidth ? 5.4 : 4.6}vmin;font-weight:700;line-height:1.3;text-align:center;visibility:hidden}.mr-cap span{padding:0 .14em;border-radius:.2em}
 .mr-wipe{position:fixed;inset:-1px;z-index:99}`;
   const addCss = () => { const s = document.createElement('style'); s.textContent = css; document.documentElement.append(s); };
   if (document.documentElement) addCss();
@@ -25,7 +28,9 @@ body{background:var(--bg);color:var(--fg);font:800 5vmin/1.1 ${B.font ? 'Brand,'
 
   const rects = new WeakMap(); let list = [], hooks = [], own = [], build = null, last = '';
   const mr = window.mr = {
-    ease, on, vars,
+    ease, on, vars, safe, sounds,
+    // A sound at t seconds, heard when the film has "effects": whoosh, hit, pop, click, ding
+    sfx: (name, t) => { if (!['whoosh', 'hit', 'pop', 'click', 'ding'].includes(name)) throw Error(`no sound called ${name}`); sounds.push([name, t]); },
     scene: f => { build = f; },
     onSeek: f => hooks.push(f),
     anim: (el, frames, at, dur, e = 'out') => el.animate(frames, { delay: at * 1000, duration: Math.max(1, dur * 1000), fill: 'both', easing: ease[e] || e }),
@@ -79,7 +84,7 @@ body{background:var(--bg);color:var(--fg);font:800 5vmin/1.1 ${B.font ? 'Brand,'
     },
     async ready() {
       const bad = [];
-      const txt = JSON.stringify(F.scene) + B.name;
+      const txt = JSON.stringify([F.scene, F.captions]) + B.name;
       await Promise.all(['400', '600', '800'].map(w => document.fonts.load(`${w} 40px MR`, txt + 'aক')));
       if (B.font) await document.fonts.load('40px Brand', txt).then(r => r.length || bad.push('brand font did not load'), () => bad.push('brand font did not load'));
       const imgs = () => Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode().catch(() => bad.push('image did not load: ' + (i.getAttribute('src') || '').split('/').pop()))));
@@ -88,10 +93,26 @@ body{background:var(--bg);color:var(--fg);font:800 5vmin/1.1 ${B.font ? 'Brand,'
       await imgs();
       for (const [c, k] of [[F.wipeIn, 0], [F.wipeOut, 1]]) if (c) {
         const d = document.createElement('div'); d.className = 'mr-wipe'; d.style.background = c; document.body.append(d);
-        const t = Math.min(.36, F.sec * .2);
-        k ? mr.anim(d, [{ transform: 'translateY(100%)' }, { transform: 'none' }], F.sec - t, t, 'cubic-bezier(.7,0,.84,0)')
-          : mr.anim(d, [{ transform: 'none' }, { transform: 'translateY(-101%)' }], 0, t * 1.3);
+        const t = Math.min(.36, F.sec * .2); if (k) mr.sfx('whoosh', F.sec - t);
+        // Edges sit on whole pixels, also at half size: a blended edge differs slightly from run to run
+        d.style[k ? 'top' : 'bottom'] = 'auto';
+        mr.onSeek(t0 => {
+          const p = Math.max(0, Math.min(1, k ? (t0 - F.sec + t) / t : t0 / (t * 1.3))), h = Math.round(innerHeight / 2 * (k ? p ** 4 : (1 - p) ** 5)) * 2;
+          d.style.height = h + (h && 1) + 'px'; return h;
+        });
       }
+      const caps = (F.captions ?? []).map(([a, b, text]) => {
+        const e = document.createElement('div'); e.className = 'mr-cap';
+        const ws = text.split(' ').map((w, i) => { const s = document.createElement('span'); s.textContent = w; if (i) e.append(' '); e.append(s); return s; }), size = text.length + ws.length; let n = 0;
+        document.body.append(e); if (e.offsetHeight > parseFloat(getComputedStyle(e).fontSize) * 3.4) e.dataset.over = 1;
+        // "words": the word being said, estimated from its length because SRT only times whole lines
+        return { a, b, e, ws: ws.map((s, i) => [s, a + (b - a) * n / size, a + (b - a) * (n += ws[i].textContent.length + 1) / size]) };
+      });
+      if (caps.length) mr.onSeek(t => caps.map(c => {
+        const on = t >= c.a - 1e-6 && t < c.b - 1e-6; c.e.style.visibility = on ? 'visible' : 'hidden';
+        if (!on || F.captionStyle !== 'words') return on;
+        return c.ws.map(([s, a, b]) => { const now = t >= a - 1e-6 && t < b - 1e-6; s.style.background = now ? B.color : ''; s.style.color = now ? vars['on-brand'] : ''; return +now; }).join('');
+      }).join());
       list = document.getAnimations(); list.forEach(a => a.pause());
       const kebab = k => k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
       for (const a of list) if (!a.effect.pseudoElement) for (const f of a.effect.getKeyframes()) for (const k of Object.keys(f)) if (!['offset', 'computedOffset', 'easing', 'composite'].includes(k)) {
@@ -111,7 +132,7 @@ body{background:var(--bg);color:var(--fg);font:800 5vmin/1.1 ${B.font ? 'Brand,'
       const same = state === last; last = state; return !same;
     },
     issues() {
-      const out = [], W = innerWidth, H = innerHeight, cut = s => s.trim().slice(0, 28);
+      const out = [], W = innerWidth, H = innerHeight, cut = s => s.trim().slice(0, 28), cap = [...document.querySelectorAll('.mr-cap')].find(e => e.style.visibility === 'visible')?.getBoundingClientRect();
       for (const e of document.querySelectorAll('body *')) {
         if (e.dataset.over) out.push(`text too long: "${cut(e.textContent)}"`);
         if (e.closest('[data-bleed]') || ![...e.childNodes].some(n => n.nodeType === 3 && n.data.trim())) continue;
@@ -121,6 +142,7 @@ body{background:var(--bg);color:var(--fg);font:800 5vmin/1.1 ${B.font ? 'Brand,'
         const was = rects.get(e); rects.set(e, r);
         const rest = was && Math.abs(was.left - r.left) + Math.abs(was.top - r.top) < 6, seen = r.right > 0 && r.bottom > 0 && r.left < W && r.top < H;
         if (o > .1 && rest && seen && (r.left < -2 || r.top < -2 || r.right > W + 2 || r.bottom > H + 2)) out.push(`text off frame: "${cut(e.textContent)}"`);
+        if (cap && o > .1 && rest && !e.closest('.mr-cap') && r.right > cap.left && r.left < cap.right && r.bottom > cap.top + 2 && r.top < cap.bottom) out.push(`caption covers "${cut(e.textContent)}"`);
       }
       return out;
     },
