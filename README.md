@@ -7,7 +7,7 @@ A small Claude Code plugin that makes motion graphics videos on your own compute
 *Same request, one run each: Motion Replicator on the left, HyperFrames on the right. [Details and limits](#compared-with-hyperframes).*
 
 ## Needs
-Node 22 or newer, Chrome or Edge, and FFmpeg on your PATH. You also need your own Claude Code access. Tested on Windows 11 so far; macOS and Linux should work but have not been tried.
+Node 22 or newer, Chrome or Edge, and FFmpeg on your PATH. You also need your own Claude Code access. Made and used on Windows 11. The automatic tests also pass on macOS (Apple silicon), Ubuntu and Windows Server with Google Chrome; nobody has used it by hand on a Mac or Linux yet, and Chromium from the Snap store has not been tried. On a Mac every frame is checked with a second picture, so rendering takes about twice as long there.
 
 ## Install
 

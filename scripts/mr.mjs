@@ -10,7 +10,7 @@ import { RATE, effectsTrack, findBeats } from './sound.mjs';
 
 const RECIPES = join(dirname(fileURLToPath(import.meta.url)), '..', 'recipes');
 const SIZES = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] };
-const MAX_REF = 120;
+const MAX_REF = 120, MAC = process.platform === 'darwin';
 class Fail extends Error {}
 const fail = m => { throw new Fail(m); };
 const url = p => pathToFileURL(p).href;
@@ -198,6 +198,7 @@ async function browser() {
   const p = spawn(chromePath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--hide-scrollbars', '--mute-audio', '--force-color-profile=srgb', '--disable-extensions',
     // Same pixels on every run: software raster, and never a partly reused tile
     '--disable-gpu-rasterization', '--disable-partial-raster',
+    ...(MAC ? ['--disable-gpu'] : []),
     '--host-resolver-rules=MAP * ~NOTFOUND', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const kill = () => p.kill(); process.on('exit', kill);
   const ws = new WebSocket(await new Promise((ok, no) => {
@@ -209,7 +210,10 @@ async function browser() {
   let id = 0; const wait = new Map(), on = new Map();
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { const [ok, no] = wait.get(d.id); wait.delete(d.id); d.error ? no(new Fail(`Chrome: ${d.error.message}`)) : ok(d.result); } else on.get(d.sessionId)?.(d); };
   ws.onclose = () => wait.forEach(([, no]) => no(new Fail('Chrome closed unexpectedly')));
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => { wait.set(++id, [ok, no]); ws.send(JSON.stringify({ id, method, params, sessionId })); });
+  const send = (method, params = {}, sessionId) => new Promise((ok, no) => {
+    const t = setTimeout(() => no(new Fail('Chrome stopped answering. Run the same command again: finished scenes are kept.')), 45000), end = g => v => { clearTimeout(t); g(v); };
+    wait.set(++id, [end(ok), end(no)]); ws.send(JSON.stringify({ id, method, params, sessionId }));
+  });
   return {
     async close() {
       const gone = new Promise(r => p.once('exit', r)); send('Browser.close').catch(() => {}); await Promise.race([gone, new Promise(r => setTimeout(r, 4000))]); kill(); process.off('exit', kill);
@@ -228,9 +232,16 @@ async function browser() {
       await q('Page.navigate', { url: url(sc.page) });
       await Promise.race([load, new Promise((_, no) => setTimeout(() => no(new Fail(`scene ${sc.i + 1}: page did not load in 20 s`)), 20000).unref())]);
       const bad = await js('mr.ready()'); let shot;
+      const take = async () => Buffer.from((await q('Page.captureScreenshot', { format: 'jpeg', quality: 95, optimizeForSpeed: true, captureBeyondViewport: false })).data, 'base64');
       return {
         bad: [...bad, ...errors], js,
-        async at(t) { if (await js(`mr.seek(${t})`) || !shot) shot = Buffer.from((await q('Page.captureScreenshot', { format: 'jpeg', quality: 95, optimizeForSpeed: true, captureBeyondViewport: false })).data, 'base64'); return shot; },
+        async at(t) {
+          if (!await js(`mr.seek(${t})`) && shot) return shot;
+          shot = await take();
+          // On a busy Mac, Chrome sometimes returns a frame with pieces in the wrong place: keep it only when a second picture is the same
+          for (let i = 0, last; MAC && i < 6 && !(last?.equals(shot)); i++) { last = shot; shot = await take(); }
+          return shot;
+        },
         close: () => { on.delete(sessionId); return send('Target.closeTarget', { targetId }); },
       };
     },
