@@ -2,6 +2,10 @@
 
 A small Claude Code plugin that makes motion graphics videos on your own computer. Describe a video, or hand it a reference and get its rhythm with your brand. Free, no account, no telemetry, no npm packages.
 
+![The same request made with Motion Replicator, left, and HyperFrames, right](media/compare.webp)
+
+*Same request, one run each: Motion Replicator on the left, HyperFrames on the right. [Details and limits](#compared-with-hyperframes).*
+
 ## Needs
 Node 22 or newer, Chrome or Edge, and FFmpeg on your PATH. You also need your own Claude Code access. Tested on Windows 11 so far; macOS and Linux should work but have not been tried.
 
@@ -32,6 +36,14 @@ Reference analysis can miss dissolves and cuts between two dark shots, and the r
 
 Custom HTML scenes run their own scripts in a headless browser with network lookups turned off. Only render pages you trust.
 
+## Why it stays light
+Claude writes one small file, `film.json`, that says what each scene shows and for how long. The animation is already in the plugin, and a script on your computer turns it into video, so Claude does not write animation code for the ready-made scenes.
+
+- Under 80 tokens in Claude's context while you are not using it (estimated)
+- Under 1,200 tokens of instructions when a skill loads (estimated)
+- Under 1 MB in total, including the preview above
+- No npm packages, MCP server, hooks or background process
+
 ## Compared with HyperFrames
 
 [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache 2.0) is the larger, more complete tool. We gave both the same request once, in Claude Code: a silent 12 second 1920x1080 launch video for a sample to-do app, made from one screenshot.
@@ -43,6 +55,22 @@ Custom HTML scenes run their own scripts in a headless browser with network look
 | Tokens Claude wrote | 3,990 | 24,505 | 15,829 |
 
 **Read this as one example, not a benchmark.** One request, one run each, on one laptop (Core i5-8350U, 8 GB RAM) with Claude Opus 5.6. HyperFrames' time includes the one-time download of its own browser. Results change from run to run.
+
+The preview at the top shows both videos, scaled down to 480 pixels wide and 12 frames a second. The request was:
+
+> Make a 12 second 1920x1080 launch video for Tiko, a to-do app. Brand colour #0f9d6b, use my screenshot app.png, end with 'tiko.app'.
+
+It also asked for no sound, no questions and a local 30 fps MP4.
+
+| In the videos | Motion Replicator | HyperFrames |
+|---|---|---|
+| Opening | "Your to-dos, *finally done*", words rise with highlight blocks | "What's left today?", words fade in on brand colour |
+| The app | Zooms into the screenshot; a cursor clicks "Add task" | Bars grow, "Done" counts up to 128, close-ups of three figures |
+| Before the ending | "Add it, Do it, Done", one beat each | Pulls back to the full app |
+| Ending | Tiko logo with tiko.app below it | Tiko name turns into tiko.app |
+| Weaker point | The zoomed screenshot stays almost still for about 2 seconds | Took longer and used more tokens |
+
+HyperFrames did more with the app itself. Motion Replicator got to a clean, on-brand video sooner and with fewer tokens.
 
 **What the numbers leave out:** we did not score quality. Motion Replicator fills in ready-made scenes, which is why it is quick, and its videos look more alike. In this run the other two built scenes around the app itself, such as close-ups of its figures counting up.
 
