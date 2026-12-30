@@ -35,10 +35,13 @@ async function info(file) {
 }
 
 // ---------- film.json ----------
+const STYLE = { type: ['rise', 'slam', 'rows'], chart: ['bars', 'line', 'count'], list: ['check', 'number'] };
 const SCENE = {
   type: { need: ['text'], may: ['style', 'in'] },
   screen: { need: ['image'], may: ['text', 'focus', 'zoom', 'click', 'note', 'in'] },
   logo: { need: [], may: ['text', 'image', 'name', 'in'] },
+  chart: { need: ['data'], may: ['text', 'style', 'in'] },
+  list: { need: ['items'], may: ['text', 'style', 'in'] },
   html: { need: ['file'], may: ['text', 'image', 'data'] },
 };
 function load(path) {
@@ -74,14 +77,42 @@ function load(path) {
     for (const k of ['text', 'note']) if (s[k] != null && typeof s[k] !== 'string') bad.push(`${at} ${k}: must be text`);
     if (s.look != null && !/^(brand|ink|paper|#[0-9a-f]{6})$/i.test(s.look)) bad.push(`${at} look: brand, ink, paper or #rrggbb`);
     if (s.enter != null && !['cut', 'wipe'].includes(s.enter)) bad.push(`${at} enter: cut or wipe`);
-    if (s.style != null && !['rise', 'slam', 'rows'].includes(s.style)) bad.push(`${at} style: rise, slam or rows`);
+    if (s.style != null && STYLE[s.use] && !STYLE[s.use].includes(s.style)) bad.push(`${at} style: ${STYLE[s.use].join(', ')}`);
+    if (s.use === 'chart' && s.data != null) {
+      const [a, b] = s.style === 'count' ? [1, 4] : [2, 8];
+      if (!Array.isArray(s.data) || s.data.length < a || s.data.length > b) bad.push(`${at} data: ${a} to ${b} pairs like ["Mon", 12]`);
+      else s.data.forEach(d => {
+        if (!Array.isArray(d) || d.length !== 2 || typeof d[0] !== 'string' || !['string', 'number'].includes(typeof d[1]) || !/^\D*\d[\d,]*(\.\d+)?\D*$/.test(String(d[1]).replace(/[০-৯]/g, 0))) bad.push(`${at} data: each is ["label", value], and a value holds one number, like 12 or "$1,280"`);
+        else if (s.style !== 'count' && /[-−]\D*\d/.test(d[1])) bad.push(`${at} data: ${s.style ?? 'bars'} cannot show negative values`);
+      });
+    }
+    if (s.use === 'list' && s.items != null && !(Array.isArray(s.items) && s.items.length > 1 && s.items.length < 7 && s.items.every(x => typeof x === 'string' && x.trim()))) bad.push(`${at} items: 2 to 6 texts`);
     if (s.in != null) num(s.in, .05, 5, `${at} in`);
     if (s.zoom != null) num(s.zoom, 1, 4, `${at} zoom`);
     if (s.focus != null && !(Array.isArray(s.focus) && s.focus.length === 2 && s.focus.every(v => v >= 0 && v <= 1))) bad.push(`${at} focus: [x, y] from 0 to 1`);
     for (const k of ['image', 'file']) if (s[k]) s[k] = asset(s[k], `${at} ${k}`);
   });
   if (bad.length) fail([...new Set(bad)].slice(0, 12).join('\n'));
-  return { film, file, root, work: join(root, '.motion') };
+  const work = join(root, '.motion'); remember(file, work);
+  return { film, file, root, work };
+}
+
+// ---------- undo: every film that passed the checks above, newest last ----------
+const past = (file, work) => join(work, `history-${basename(file)}`);
+function history(file, work) { try { const h = JSON.parse(readFileSync(past(file, work), 'utf8')); if (Array.isArray(h.list) && h.list[h.at] != null) return h; } catch {} return { at: -1, list: [] }; }
+const keep = (file, work, h) => { mkdirSync(work, { recursive: true }); writeFileSync(past(file, work), JSON.stringify(h)); };
+function remember(file, work) {
+  const now = readFileSync(file, 'utf8'), h = history(file, work); if (h.list[h.at] === now) return h;
+  h.list = [...h.list.slice(0, h.at + 1), now].slice(-50); h.at = h.list.length - 1; keep(file, work, h); return h;
+}
+function step(path, by) {
+  const file = resolve(path ?? 'film.json'); if (!existsSync(file)) fail(`not found: ${file}`);
+  const work = join(realpathSync(dirname(file)), '.motion'), now = readFileSync(file, 'utf8'), h = remember(file, work), next = h.list[h.at + by];
+  if (next == null) fail(by < 0 ? 'nothing to undo' : 'nothing to redo');
+  h.at += by; keep(file, work, h); writeFileSync(file, next);
+  const scenes = t => { try { return JSON.parse(t).scenes ?? []; } catch { return []; } }, a = scenes(now), b = scenes(next), diff = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if (JSON.stringify(a[i]) !== JSON.stringify(b[i])) diff.push(i + 1);
+  console.log(`${by < 0 ? 'undone' : 'redone'}: version ${h.at + 1} of ${h.list.length}, ${diff.length ? `changed scene ${diff.join(', ')}` : 'scenes unchanged'}`);
 }
 
 const fonts = Object.fromEntries(['bengali', 'latin'].map(k => [k, 'data:font/woff2;base64,' + readFileSync(join(RECIPES, `font-${k}.woff2`)).toString('base64')]));
@@ -188,14 +219,19 @@ const cmd = {
     } finally { await chrome.close(); }
   },
 
-  async sheet(path) {
-    const job = load(path), scenes = plan(job), size = SIZES[job.film.size], shots = [], chrome = await browser();
+  undo: path => step(path, -1),
+  redo: path => step(path, 1),
+
+  async sheet(path, o) {
+    const job = load(path), all = plan(job), only = o.only?.split(',').map(Number), scenes = only ? all.filter(s => only.includes(s.i + 1)) : all;
+    if (only && (!scenes.length || scenes.length !== new Set(only).size)) fail(`--only: use scene numbers from 1 to ${all.length}, like 2 or 2,3`);
+    const at = only ? [.1, .3, .55, .85] : [.3, .75], size = SIZES[job.film.size], shots = [], chrome = await browser();
     try {
       const bad = await inspect(chrome, job, scenes, size);
-      await pool(scenes, 2, async sc => { const p = await chrome.scene(sc, size, .25); shots[sc.i] = [await p.at(sc.data.sec * .3), await p.at(sc.data.sec * .75)]; await p.close(); });
+      await pool(scenes, 2, async sc => { const p = await chrome.scene(sc, size, .25); const f = shots[scenes.indexOf(sc)] = []; for (const k of at) f.push(await p.at(sc.data.sec * k)); await p.close(); });
       mkdirSync(job.work, { recursive: true }); const out = join(job.work, 'sheet.jpg'), wide = size[0] > size[1];
       await tile(shots.flat(), out, wide ? 4 : 8, wide ? 320 : 180);
-      console.log(`sheet: ${out}\norder: left to right, 2 frames per scene (30% and 75%)${bad.length ? `\nFIX before render:\n${bad.slice(0, 10).join('\n')}` : ''}`);
+      console.log(`sheet: ${out}\norder: left to right, ${at.length} frames per scene (${at.map(k => Math.round(k * 100) + '%').join(', ')})${bad.length ? `\nFIX before render:\n${bad.slice(0, 10).join('\n')}` : ''}`);
       if (bad.length) process.exitCode = 1;
     } finally { await chrome.close(); }
   },
@@ -298,12 +334,13 @@ async function probe(path, work, name = 'ref') {
 
 const HELP = `mr doctor                       is this computer ready
 mr check  [film.json]           find problems without rendering
-mr sheet  [film.json]           picture of every scene
+mr sheet  [film.json] [--only 2,3]   picture of every scene, or of some
+mr undo   [film.json]           back to the version before; mr redo goes forward
 mr render [film.json] [--draft] [--fresh] [-o out.mp4]
 mr probe  <video>               shots, timing, colours of a reference
 mr diff   <reference> <video>   compare the cuts`;
 const [name, ...rest] = process.argv.slice(2), args = [], opt = {};
-for (let i = 0; i < rest.length; i++) if (rest[i] === '-o') opt.o = rest[++i]; else if (['--draft', '--fresh'].includes(rest[i])) opt[rest[i].slice(2)] = true; else args.push(rest[i]);
+for (let i = 0; i < rest.length; i++) if (rest[i] === '-o' || rest[i] === '--only') opt[rest[i].replace(/^-+/, '')] = rest[++i] ?? ''; else if (['--draft', '--fresh'].includes(rest[i])) opt[rest[i].slice(2)] = true; else args.push(rest[i]);
 if (!Object.hasOwn(cmd, name ?? '')) { console.log(HELP); process.exitCode = name ? 1 : 0; } else {
   try { await (name === 'diff' ? cmd.diff(...args) : cmd[name](args[0], opt)); } catch (e) { console.error(e instanceof Fail ? `ERROR ${e.message}` : e); process.exitCode = 1; }
 }

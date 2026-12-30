@@ -14,7 +14,7 @@ Any HTML page inside the film's folder. The tool pauses every CSS animation and 
 <script>
 mr.scene((s, sec) => {                       // s = this scene from film.json, s.data = anything you put there
   const a = document.getElementById('a');
-  mr.rise(a, s.text, .1, .7);                // masked words; also mr.fit(el, maxVmin)
+  mr.rise(a, s.text, .1, .7);                // masked words; also mr.fit(el, maxVmin), mr.count(el, '$1,280', start, seconds)
   mr.anim(a, [{ transform: 'none' }, { transform: 'scale(1.05)' }], 0, sec, 'linear'); // el, frames, start, seconds, ease: out, inout, back
   mr.onSeek(t => { /* set anything from t, in seconds, and return a value that changes with it */ return 0; });
 });

@@ -1,0 +1,61 @@
+<!doctype html><meta charset="utf-8"><style>
+#t{position:absolute;left:8vw;width:84vw;top:6vh;height:18vh;display:grid;align-content:center;isolation:isolate}
+#a{position:absolute;left:8vw;width:84vw;bottom:8vh;display:flex;gap:2.4vmin;transform-origin:50% 100%}
+.c{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;white-space:nowrap}
+.b{background:var(--fg);opacity:.2;border-radius:1.4vmin 1.4vmin .4vmin .4vmin;transform-origin:bottom}.hi .b{background:var(--hl);opacity:1}
+.v{line-height:1.5}.l{line-height:1;padding-top:.7em;font-weight:600;opacity:.75}
+.big{justify-content:center;gap:2vmin}.big .v{line-height:1.05}.big .l{padding:0}.big .b{height:1.2vmin;border-radius:1vmin;opacity:1;background:var(--hl);transform-origin:left;margin:0 auto;width:min(100%,34vmin)}
+svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#tip{position:absolute;left:0;top:0;white-space:nowrap;padding:.25em .6em;border-radius:9em;background:var(--hl);color:var(--on-hl);font-size:7vmin;line-height:1.2}
+</style><body><div id="t"><p></p></div><div id="a"></div><script>
+mr.scene((s, sec) => {
+  const W = innerWidth, H = innerHeight, m = Math.min(W, H) / 100, wide = W > H, A = document.getElementById('a'), T = document.getElementById('t');
+  const add = (c, to = A) => { const e = document.createElement('div'); e.className = c; to.append(e); return e; };
+  const go = s.in ?? Math.min(.8, sec * .35), d = s.data.map(([l, v]) => ({ l: String(l).replace(/\*/g, ''), star: /\*/.test(l), v, n: mr.num(v).n })), last = d.length - 1;
+  if (s.text) { mr.words(T.firstChild, s.text); mr.fit(T, 11, 4.5); mr.rise(T.firstChild, s.text, .05, go); }
+  const top = H * (s.text ? .28 : .1), h = H * .92 - top; A.style.top = top + 'px';
+  // Not for line: Chrome draws a scaled SVG slightly differently from run to run
+  if (s.style !== 'line') mr.anim(A, [{ transform: 'none' }, { transform: 'scale(1.03)' }], 0, sec, 'linear');
+  const max = Math.max(...d.map(x => x.n)) || 1, star = d.some(x => x.star), first = d.findIndex(x => x.n === max);
+  const cols = d.map((x, i) => { const c = add('c'); c.classList.toggle('hi', star ? x.star : i === first); return c; });
+  if (s.style === 'count') {
+    const per = wide ? d.length : d.length === 4 ? 2 : 1, rows = d.length / per; Object.assign(A.style, { display: 'grid', gridTemplateColumns: `repeat(${per},minmax(0,1fr))` });
+    const parts = d.map((x, i) => { cols[i].classList.add('big'); const v = add('v', cols[i]), b = add('b', cols[i]), l = add('l', cols[i]); v.textContent = x.v; l.textContent = x.l; return [v, b, l]; });
+    // One size for all numbers, limited by the height each one has
+    mr.fitAll(parts.map(p => p[0]), Math.min(40, h / m * .5, ((h / m - 2.4 * (rows - 1)) / rows - 11.5) / 1.05)); mr.fitAll(parts.map(p => p[2]), d.length > 1 ? 5.5 : 7);
+    const gap = Math.min(.35, sec * .3 / d.length);
+    parts.forEach(([v, b, l], i) => {
+      const at = .15 + i * gap; mr.count(v, d[i].v, at, Math.min(1.6, sec * .5));
+      mr.anim(cols[i], [{ transform: 'translateY(8vmin)', opacity: 0 }, { transform: 'none', opacity: 1 }], at, go);
+      mr.anim(b, [{ transform: 'scaleX(0)' }, { transform: 'none' }], at + .15, Math.min(1.6, sec * .5)); mr.anim(l, [{ opacity: 0 }, { opacity: .75 }], at + .2, go);
+    });
+    return;
+  }
+  const labels = cols.map((c, i) => { const l = add('l', c); l.textContent = d[i].l; return l; }); mr.fitAll(labels, 5);
+  const foot = labels[0].offsetHeight;
+  if (s.style === 'line') {
+    // Reveal from left to right; the tip rides on the line and shows the value under it
+    const min = Math.min(...d.map(x => x.n)), lo = min - (max - min || 1) * .25, cw = A.clientWidth, room = 13 * m, X = cols.map(c => c.offsetLeft + c.offsetWidth / 2), Y = d.map(x => room + (1 - (x.n - lo) / (max - lo || 1)) * (h - foot - room));
+    const pts = X.map((x, i) => `${x},${Y[i]}`).join(' '), base = h - foot;
+    A.insertAdjacentHTML('beforeend', `<svg><clipPath id="k"><rect id="g" x="-50" y="-50" height="${h + 100}"/></clipPath><g clip-path="url(#k)"><polygon points="${X[0]},${base} ${pts} ${X[last]},${base}" fill="var(--hl)" opacity=".16"/><polyline points="${pts}" fill="none" stroke="var(--hl)" stroke-width="${1.1 * m}" stroke-linejoin="round" stroke-linecap="round"/></g><circle id="p" r="${1.9 * m}" fill="var(--bg)" stroke="var(--hl)" stroke-width="${1 * m}"/></svg><div id="tip"></div>`);
+    const $ = i => document.getElementById(i), tip = $('tip'), f = mr.num(d[last].v), len = sec * .7;
+    labels.forEach((l, i) => mr.anim(l, [{ opacity: 0 }, { opacity: .75 }], .1 + len * .6 * i / last, .3));
+    mr.onSeek(t => {
+      const p = mr.smooth((t - .2) / len) * last, i = Math.min(last - 1, Math.floor(p)), k = p - i, x = X[i] + (X[i + 1] - X[i]) * k, y = Y[i] + (Y[i + 1] - Y[i]) * k;
+      $('g').setAttribute('width', x + 50); $('p').setAttribute('cx', x); $('p').setAttribute('cy', y);
+      tip.textContent = k === 0 || p >= last ? d[Math.round(p)].v : f.format(d[i].n + (d[i + 1].n - d[i].n) * k);
+      tip.style.transform = `translate(${Math.max(0, Math.min(cw - tip.offsetWidth, x - tip.offsetWidth / 2))}px,${y - tip.offsetHeight - 3 * m}px)`;
+      return p;
+    });
+    return;
+  }
+  const vals = cols.map((c, i) => { const v = document.createElement('div'), b = document.createElement('div'); v.className = 'v'; b.className = 'b'; c.prepend(v, b); v.textContent = d[i].v; return [v, b]; });
+  mr.fitAll(vals.map(v => v[0]), 8);
+  const room = h - foot - vals[0][0].offsetHeight, gap = Math.min(.14, sec * .3 / d.length), len = Math.min(1.1, sec * .4);
+  vals.forEach(([v, b], i) => {
+    const px = Math.max(.6 * m, room * d[i].n / max), at = .15 + i * gap; b.style.height = px + 'px';
+    mr.anim(b, [{ transform: 'scaleY(0)' }, { transform: 'none' }], at, len); mr.anim(v, [{ transform: `translateY(${px}px)`, opacity: 0 }, { opacity: 1, offset: .3 }, { transform: 'none', opacity: 1 }], at, len);
+    mr.count(v, d[i].v, at, len); mr.anim(labels[i], [{ opacity: 0 }, { opacity: .75 }], at, .3);
+  });
+});
+</script>

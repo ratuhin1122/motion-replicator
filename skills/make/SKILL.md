@@ -14,7 +14,8 @@ A reference video to follow: read `${CLAUDE_PLUGIN_ROOT}/skills/reverse/SKILL.md
 4. Show the scene list in one short line each and ask for a go-ahead, unless the user wants no questions. Then `MR render film.json` (about 5 s per second of video; run it in the background if over 60 s of work). `--draft` is a fast half-size version.
 5. Give the path and length it printed. If it printed ERROR, there is no video: fix and rerun.
 
-An edit changes only the scene concerned; other scenes come from cache. If a command is missing or fails to start, run `MR doctor` and tell the user what to install.
+**Edits:** change only the scenes concerned in `film.json`, look with `MR sheet film.json --only 2`, then render: the other scenes come from cache. "Undo": `MR undo film.json` (or `redo`), then render. It restores film.json only, not your html pages or images.
+If a command is missing or fails to start, run `MR doctor` and tell the user what to install.
 
 ## film.json
 ```json
@@ -29,7 +30,10 @@ size: 16:9, 9:16, 1:1. font: optional. Every scene: `sec`; `look` = background: 
 - **type**: `text`, *stars* highlight. `style`: rise (default), slam (one beat at a time, `"Plan | Track | Ship"`, 0.4 to 0.8 s per beat), rows (text over moving rows, 1 to 3 words).
 - **screen**: `image` a real screenshot. `focus` [x, y] from 0 to 1 is where the camera zooms and the cursor clicks; `zoom` 1.8; `click` false hides the cursor; `note` appears after the zoom.
 - **logo**: `image` optional, else the brand name; `text` is the call to action.
-- **html**: `file`, your own page, for what the others cannot do. Read `${CLAUDE_PLUGIN_ROOT}/recipes/custom.md` first.
+- **chart**: `data` [["Mon", 12], ["Fri", "$1,280"]], one number per value. `style`: bars (default), line, count (1 to 4 big numbers counting up). *Stars* on a label pick the highlighted bar. `text` optional.
+- **list**: `items`, 2 to 6 short texts shown one by one; `text` title; `style`: check (default) or number.
+- **html**: `file`, your own page. Read `${CLAUDE_PLUGIN_ROOT}/recipes/custom.md` first.
 
 ## Taste
-Hook in the first 2 s, one idea per scene, 3 to 6 words on screen. 12 to 20 s in total. Change `look` between neighbours, do not repeat a `style` back to back, use slam once. Prefer real screens to more text. Write on-screen text in the user's language.
+Hook in the first 2 s, one idea per scene, 3 to 6 words on screen. 12 to 20 s in total. Change `look` between neighbours, do not repeat a `style` back to back, use slam once. Prefer real screens to more text, and charts only for numbers the user gave or a screenshot shows.
+In a film of 10 s or more, make one scene your own `html`, under 50 lines: the subject's main idea acted out in moving shapes, not more text. Skip it if the user wants speed or ready-made scenes only, or a reference sets the shots. Write on-screen text in the user's language.

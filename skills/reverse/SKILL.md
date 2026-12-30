@@ -15,7 +15,7 @@ Borrow the timing, pace and energy of a reference; the words, colours, logo and 
 3. Write `film.json`, one scene per shot, in order:
    - `sec` exactly as measured; `enter: "cut"`; `size` closest to the reference.
    - `in` = settle for snap shots (0.1 at least). Leave it out for steady and busy ones.
-   - Pick the nearest scene: words → type; several shots under 0.6 s in a row, one word each → a single slam with their total length; interface → screen; end card → logo; anything else → html.
+   - Pick the nearest scene: words → type; several shots under 0.6 s in a row, one word each → a single slam with their total length; interface → screen; numbers or graph → chart; bullet points → list; end card → logo; anything else → html.
    - `look` with the same light or dark contrast as the shot, in the user's colours. Neighbours joined by a cut need different looks, or the cut disappears.
    - More than 25 shots: ask which part to follow.
 4. Continue with make steps 3 to 5.

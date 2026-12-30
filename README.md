@@ -20,24 +20,25 @@ claude plugin install motion@motion-replicator
 - *"Make a 15 second launch video for Nova. Use app.png, orange, end with 'Start today'."*
 - `/motion:reverse reference.mp4 same rhythm, for Nova`
 - *"Make the first scene faster."* Only the changed scenes render again.
+- *"Undo that."* Goes back up to 50 versions of the film, and forward again.
 
 Results land in `out/`. Working files are in `.motion/`, which you can delete at any time.
 
 ## What it can do now
 | | |
 |---|---|
-| Scenes | Kinetic type (rise, slam, rows), screenshot zoom with cursor, logo ending, your own HTML page |
+| Scenes | Kinetic type (rise, slam, rows), screenshot zoom with cursor, charts (bars, line, big numbers counting up), feature lists, logo ending, your own HTML page |
 | Formats | 16:9, 9:16, 1:1, as MP4 |
 | Reference | Cuts, shot lengths, when motion settles, main colours; first 120 s |
 | Checks | Text that does not fit or leaves the frame, missing files, script errors, frame count, size, long black or still stretches |
 
-Not yet: sound, captions, charts, GIF and WebM, undo, 3D. The bundled font covers Bangla and basic Latin; for other scripts set `brand.font`.
+Not yet: sound, captions, GIF and WebM, 3D. Undo covers the film's text, timing and scenes, not your images or custom pages, and its history lives in `.motion/`. The bundled font covers Bangla and basic Latin; for other scripts set `brand.font`.
 Reference analysis can miss dissolves and cuts between two dark shots, and the result is a close version, never a frame-for-frame copy. Use references you have the right to use.
 
 Custom HTML scenes run their own scripts in a headless browser with network lookups turned off. Only render pages you trust.
 
 ## Why it stays light
-Claude writes one small file, `film.json`, that says what each scene shows and for how long. The animation is already in the plugin, and a script on your computer turns it into video, so Claude does not write animation code for the ready-made scenes.
+Claude writes one small file, `film.json`, that says what each scene shows and for how long. The animation is already in the plugin, and a script on your computer turns it into video, so Claude does not write animation code for the ready-made scenes. In films of 10 seconds or more it also writes one short custom scene, so that videos do not all look alike; ask for "ready-made scenes only" to skip it and save tokens.
 
 - Under 80 tokens in Claude's context while you are not using it (estimated)
 - Under 1,200 tokens of instructions when a skill loads (estimated)
@@ -53,6 +54,8 @@ Claude writes one small file, `film.json`, that says what each scene shows and f
 | Request to finished MP4 | 2 min 2 s | 7 min 35 s | 3 min 17 s |
 | Claude usage, at API prices | $0.36 | $1.70 | $0.71 |
 | Tokens Claude wrote | 3,990 | 24,505 | 15,829 |
+
+The Motion Replicator run is version 0.1.0, before charts, lists and the custom scene. Version 0.2.0 has not been measured and will use more tokens when it writes a custom scene.
 
 **Read this as one example, not a benchmark.** One request, one run each, on one laptop (Core i5-8350U, 8 GB RAM) with Claude Opus 5.6. HyperFrames' time includes the one-time download of its own browser. Results change from run to run.
 

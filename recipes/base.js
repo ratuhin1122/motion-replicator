@@ -59,6 +59,24 @@ body{background:var(--bg);color:var(--fg);font:800 5vmin/1.1 ${B.font ? 'Brand,'
       while (over() && s > min) { s = Math.max(min, s * .95); el.style.fontSize = s + 'vmin'; }
       if (over()) el.dataset.over = 1;
     },
+    // One size for several one-line elements: the largest at which each fits its own width.
+    fitAll(els, max, min = 3) {
+      const over = () => els.filter(e => e.scrollWidth > e.clientWidth + 1), set = v => els.forEach(e => { e.style.fontSize = v + 'vmin'; });
+      let s = max; set(s); while (over().length && s > min) set(s = Math.max(min, s * .95));
+      over().forEach(e => { e.dataset.over = 1; });
+    },
+    bn: s => s.replace(/\d/g, d => String.fromCharCode(0x9e6 + +d)),
+    smooth: p => { p = Math.max(0, Math.min(1, p)); return p * p * (3 - 2 * p); },
+    // "$1,280" or "৯৬%": the number, and a formatter that keeps its symbols, commas, decimals and digits
+    num(v) {
+      const raw = String(v), bangla = /[০-৯]/.test(raw), [, pre, d, post] = raw.replace(/[০-৯]/g, c => c.charCodeAt(0) - 0x9e6).match(/^(\D*?)(\d[\d,]*(?:\.\d+)?)(\D*)$/), n = +d.replace(/,/g, ''), digits = d.split('.')[1]?.length ?? 0;
+      const o = { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: d.includes(',') }, lang = /^\d{1,2}(,\d\d)+,\d{3}/.test(d) ? 'en-IN' : 'en-US';
+      return { n, format: x => { const s = pre + x.toLocaleString(lang, o) + post; return bangla ? mr.bn(s) : s; } };
+    },
+    // Counts up to v and ends on exactly the text that was given.
+    count(el, v, at, dur) {
+      const f = mr.num(v); hooks.push(t => { const p = Math.max(0, Math.min(1, (t - at) / dur)); return el.textContent = p === 1 ? v : f.format(f.n * (1 - (1 - p) ** 4)); });
+    },
     async ready() {
       const bad = [];
       const txt = JSON.stringify(F.scene) + B.name;
