@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><style>
+#t{position:absolute;left:8vw;width:84vw;top:12vh;height:76vh;display:grid;align-content:center;letter-spacing:-.01em;line-height:1.12}
+#d{position:absolute;right:-18vmin;bottom:-18vmin;width:70vmin;height:70vmin;border-radius:50%;background:var(--hl);opacity:.14}
+.beat{position:absolute;inset:0;display:grid;place-items:center;text-align:center;visibility:hidden}
+.beat>b{width:82vw;height:80vh;display:grid;place-content:center}
+.row{position:absolute;left:0;white-space:nowrap;font-size:19vmin;line-height:1;color:transparent;-webkit-text-stroke:.28vmin var(--fg);opacity:.28}
+#m{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+#m>b{width:76vw;height:44vh;display:grid;place-content:center;line-height:1.14}
+</style><body><script>
+mr.scene((s, sec) => {
+  const add = (tag, id, to = document.body) => { const e = document.createElement(tag); if (id) e.id = id; to.append(e); return e; };
+  const go = s.in ?? Math.min(.8, sec * .4);
+  if (s.style === 'slam') {
+    // One beat at a time: "Fast | *Simple* | Yours", or each word when there is no |
+    const beats = s.text.includes('|') ? s.text.split('|') : s.text.split(/\s+/), step = Math.min(.9, sec * .82 / beats.length);
+    const all = beats.map((b, i) => {
+      const p = add('div'); p.className = 'beat';
+      if (i % 2) { p.style.background = 'var(--hl)'; p.style.color = 'var(--on-hl)'; } else p.style.background = 'var(--bg)';
+      const x = add('b', '', p); x.textContent = b.replace(/\*/g, '').trim(); mr.fit(x, 40);
+      mr.anim(x, [{ transform: 'scale(1.45)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], i * step, Math.min(.26, step * .6));
+      mr.anim(x, [{ letterSpacing: '0em' }, { letterSpacing: '.02em' }], i * step, i === beats.length - 1 ? sec - i * step : step, 'linear');
+      return p;
+    });
+    mr.onSeek(t => { const n = Math.min(beats.length - 1, Math.floor(t / step + 1e-6)); all.forEach((p, i) => { p.style.visibility = i === n ? 'visible' : 'hidden'; }); return n; });
+  } else if (s.style === 'rows') {
+    const plain = s.text.replace(/[*|]/g, '').trim(), n = Math.ceil(innerHeight / (innerHeight < innerWidth ? innerHeight : innerWidth) * 5);
+    for (let i = 0; i < n; i++) {
+      const r = add('div'); r.className = 'row'; r.dataset.bleed = 1; r.style.top = `${i * 21 - 2}vmin`; r.textContent = `${plain}  `.repeat(Math.ceil(60 / plain.length) + 1);
+      const a = `translateX(${i % 2 ? -40 : -4}vmin)`, b = `translateX(${i % 2 ? -4 : -40}vmin)`;
+      mr.anim(r, [{ transform: a }, { transform: b }], 0, sec, 'linear');
+    }
+    const m = add('div', 'm'), b = add('b', '', m); b.style.cssText = 'background:var(--hl);color:var(--on-hl);padding:3vmin;border-radius:3vmin'; b.textContent = plain; mr.fit(b, 20);
+    mr.anim(b, [{ clipPath: 'inset(50% 0 round 3vmin)' }, { clipPath: 'inset(0 0 round 3vmin)' }], .1, go);
+  } else {
+    const d = add('div', 'd'); mr.anim(d, [{ transform: 'scale(.4)' }, { transform: 'scale(1)' }], 0, sec);
+    const box = add('div', 't'), p = add('p', '', box); box.style.isolation = 'isolate';
+    mr.words(p, s.text); mr.fit(box, 27); mr.rise(p, s.text, .1, go, Math.min(.09, sec * .3 / s.text.split(/\s+/).length));
+    mr.anim(box, [{ transform: 'none' }, { transform: 'scale(1.05)' }], 0, sec, 'linear'); box.style.transformOrigin = 'left';
+  }
+});
+</script>

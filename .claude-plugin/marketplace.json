@@ -1,0 +1,6 @@
+{
+  "name": "motion-replicator",
+  "description": "Motion Replicator: small, local motion graphics for Claude Code",
+  "owner": { "name": "ratuhin1122", "url": "https://github.com/ratuhin1122" },
+  "plugins": [{ "name": "motion", "source": "./", "description": "Make motion graphics videos, or rebuild the rhythm of a reference video with your brand" }]
+}

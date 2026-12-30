@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><style>
+body{perspective:220vmin}
+#t{position:absolute;left:8vw;width:84vw;top:5vh;height:17vh;display:grid;place-content:center;text-align:center;isolation:isolate}
+#cam{position:absolute;inset:0}
+#win{position:absolute;border-radius:2.2vmin;background:#fff;box-shadow:0 5vmin 12vmin #0005,0 0 0 .15vmin #0002;overflow:hidden}
+#bar{height:4.4vmin;background:#e9e5e2;display:flex;align-items:center;gap:1.1vmin;padding-left:1.8vmin}#bar i{width:1.4vmin;height:1.4vmin;border-radius:50%;background:#bdb6b1}
+#win img{display:block;width:100%}
+#ring{position:absolute;width:16vmin;height:16vmin;margin:-8vmin;border-radius:50%;border:.7vmin solid var(--brand)}
+#cur{position:absolute;width:6vmin;filter:drop-shadow(0 .6vmin .8vmin #0006)}
+#n{position:absolute;left:50%;bottom:7vh;width:max-content;max-width:84vw;translate:-50%;padding:.55em 1em;border-radius:9em;background:var(--ink);color:#fff;font-size:5vmin;font-weight:600;text-align:center}
+</style><body><div id="t"><p></p></div><div id="cam"><div id="win"><div id="bar"><i></i><i></i><i></i></div><img id="im"></div></div><script>
+mr.scene(async (s, sec) => {
+  const $ = i => document.getElementById(i), W = innerWidth, H = innerHeight, m = Math.min(W, H) / 100, im = $('im');
+  im.src = s.image; await im.decode().catch(() => {});
+  const ar = (im.naturalHeight || 9) / (im.naturalWidth || 16), bar = 4.4 * m, wide = W > H;
+  const top = s.text ? H * .24 : H * .08, maxH = H * .94 - top, maxW = W * (wide ? .78 : .9);
+  const w = Math.min(maxW, (maxH - bar) / ar), h = w * ar + bar, x = (W - w) / 2, y = wide ? top : top + (maxH - h) * .35;
+  Object.assign($('win').style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  const go = s.in ?? Math.min(.9, sec * .3), at = Math.max(go * .7, sec * .3), dz = Math.min(.9, sec * .22);
+  if (s.text) { const p = $('t').firstChild; mr.words(p, s.text); mr.fit($('t'), 10, 4); mr.rise(p, s.text, .05, go); }
+  mr.anim($('win'), [{ transform: 'translateY(70vh) rotateX(28deg)' }, { transform: 'none' }], .1, go);
+  if (!s.focus) { mr.anim($('cam'), [{ transform: 'none' }, { transform: 'scale(1.06)' }], 0, sec, 'linear'); return; }
+  const z = s.zoom ?? 1.8, fx = x + s.focus[0] * w, fy = y + bar + s.focus[1] * (h - bar);
+  // Centre the focus point, but keep the window filling the frame when it is large enough to
+  const move = (f, a, len, F) => {
+    const lo = f + (a - f) * z, hi = lo + len * z, m = F * .05;
+    return len * z < F - m * 2 ? (F - lo - hi) / 2 : Math.min(m - lo, Math.max(F - m - hi, F / 2 - f));
+  };
+  const px = move(fx, x, w, W), py = move(fy, y, h, H), zoomed = k => `translate(${px}px,${py}px) scale(${k})`;
+  $('cam').style.transformOrigin = `${fx}px ${fy}px`;
+  $('cam').animate([{ transform: 'scale(1)', easing: mr.ease.inout, offset: 0 }, { transform: zoomed(z), easing: 'linear', offset: dz / (sec - at) }, { transform: zoomed(z * 1.05), offset: 1 }], { delay: at * 1000, duration: (sec - at) * 1000, fill: 'both' });
+  if (s.text) mr.anim($('t'), [{ opacity: 1 }, { opacity: 0 }], at, dz * .5, 'linear');
+  if (s.click !== false) {
+    $('cam').insertAdjacentHTML('beforeend', '<div id="ring"></div><svg id="cur" viewBox="0 0 20 26"><path d="M1 1v19l5-4.4 3.4 8.4 4-1.7L10 14.2h7z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>');
+    const hit = at + dz * 1.05, c = $('cur'), r = $('ring'); r.style.left = c.style.left = fx + 'px'; r.style.top = c.style.top = fy + 'px'; c.style.transformOrigin = '0 0';
+    mr.anim(c, [{ translate: `${-w * .3}px ${h * .42}px`, opacity: 0 }, { opacity: 1, offset: .2 }, { translate: '0 0', opacity: 1 }], at - .1, dz * 1.05, 'inout');
+    c.animate([{ scale: `${1 / z}` }, { scale: `${.78 / z}` }, { scale: `${1 / z}` }], { delay: hit * 1000, duration: 240, fill: 'both' });
+    mr.anim(r, [{ transform: 'scale(0)', opacity: 1 }, { transform: `scale(${1.5 / z})`, opacity: 0 }], hit + .08, .6);
+  }
+  if (s.note) { const n = document.createElement('p'); n.id = 'n'; n.textContent = s.note; document.body.append(n); mr.anim(n, [{ transform: 'translateY(20vh)' }, { transform: 'none' }], at + dz, .6, 'back'); }
+});
+</script>

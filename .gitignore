@@ -1,0 +1,6 @@
+# Made while rendering
+.motion/
+out/
+
+# Local development files
+.dev/

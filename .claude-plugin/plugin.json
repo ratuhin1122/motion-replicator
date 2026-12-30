@@ -1,0 +1,19 @@
+{
+  "name": "motion",
+  "version": "0.1.0",
+  "description": "Make launch videos and kinetic type on your own computer, or rebuild the rhythm of a reference video with your brand. Free, local, no account.",
+  "author": {
+    "name": "ratuhin1122",
+    "url": "https://github.com/ratuhin1122"
+  },
+  "homepage": "https://github.com/ratuhin1122/motion-replicator",
+  "repository": "https://github.com/ratuhin1122/motion-replicator",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "motion-graphics",
+    "animation",
+    "kinetic-typography",
+    "ffmpeg"
+  ]
+}
