@@ -227,6 +227,8 @@ async function browser() {
       on.set(sessionId, d => { if (d.method === 'Page.loadEventFired') loaded(); if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description?.split('\n')[0] ?? 'script error'); });
       const js = async expression => { const r = await q('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) fail(`scene ${sc.i + 1}: ${r.exceptionDetails.exception?.description?.split('\n')[0] ?? 'script error'}`); return r.result.value; };
       await q('Page.enable'); await q('Runtime.enable');
+      // Only one tab is in front; in the others img.decode() never answers unless each believes it is
+      await q('Emulation.setFocusEmulationEnabled', { enabled: true });
       await q('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: scale, mobile: false });
       await q('Page.addScriptToEvaluateOnNewDocument', { source: `window.film=${JSON.stringify({ ...sc.data, fonts })};\n${base}` });
       await q('Page.navigate', { url: url(sc.page) });
@@ -305,7 +307,7 @@ const cmd = {
     if (!['.mp4', '.webm', '.gif'].includes(kind)) fail('output must end in .mp4, .webm or .gif'); mkdirSync(dirname(out), { recursive: true });
     const cache = join(work, 'cache'); mkdirSync(cache, { recursive: true });
     const seg = sc => join(cache, `${sc.key}-${o.draft ? 'd' : 'f'}.mp4`);
-    const sfx = sc => join(cache, `${sc.key}.json`), todo = scenes.filter(s => o.fresh || !existsSync(seg(s)) || !existsSync(sfx(s))).sort((a, b) => b.frames - a.frames);
+    const sfx = sc => join(cache, `${sc.key}.json`), todo = scenes.filter((s, i) => scenes.findIndex(x => x.key === s.key) === i).filter(s => o.fresh || !existsSync(seg(s)) || !existsSync(sfx(s))).sort((a, b) => b.frames - a.frames);
     if (todo.length) {
       const chrome = await browser();
       try {
